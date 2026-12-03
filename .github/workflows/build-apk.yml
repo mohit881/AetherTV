@@ -1,0 +1,59 @@
+name: Build Aether TV APK
+
+on:
+push:
+branches: [ main, master ]
+workflow_dispatch:
+
+jobs:
+build-apk:
+runs-on: ubuntu-latest
+
+steps:
+  - name: Checkout repository
+    uses: actions/checkout@v4
+
+  - name: Locate or extract Android project
+    id: locate
+    run: |
+      if [ -f "settings.gradle" ]; then
+        echo "dir=." >> "\$GITHUB_OUTPUT"
+      elif [ -f "AetherTV-Launcher/settings.gradle" ]; then
+        echo "dir=AetherTV-Launcher" >> "\$GITHUB_OUTPUT"
+      else
+        ZIP_FILE=\$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+        if [ -n "\$ZIP_FILE" ]; then
+          unzip -o "\$ZIP_FILE" -d extracted
+          PROJ_DIR=$(dirname "$(find extracted -name 'settings.gradle' | head -n 1)")
+          if [ -z "\$PROJ_DIR" ]; then
+            echo "settings.gradle not found inside ZIP."
+            exit 1
+          fi
+          echo "dir=$PROJ_DIR" >> "$GITHUB_OUTPUT"
+        else
+          echo "Could not find settings.gradle or a .zip file in the repository."
+          exit 1
+        fi
+      fi
+
+  - name: Set up JDK 17
+    uses: actions/setup-java@v4
+    with:
+      distribution: 'temurin'
+      java-version: '17'
+
+  - name: Set up Gradle 8.7
+    uses: gradle/actions/setup-gradle@v4
+    with:
+      gradle-version: '8.7'
+
+  - name: Build Debug APK
+    working-directory: \${{ steps.locate.outputs.dir }}
+    run: gradle assembleDebug --stacktrace
+
+  - name: Upload Aether TV APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: AetherTV-Launcher-APK
+      path: \${{ steps.locate.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+      if-no-files-found: error
